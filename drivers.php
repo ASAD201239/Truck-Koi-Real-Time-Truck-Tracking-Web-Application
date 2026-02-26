@@ -6,16 +6,6 @@ $page_title = 'ড্রাইভার সমূহ — ' . SITE_NAME;
 $page_title_short = 'ড্রাইভার সমূহ';
 
 $user_id = $_SESSION['user_id'];
-// Fetch trucks for the selection dropdown, including assignment status
-$trucks_res = $conn->query("
-    SELECT t.id, t.name, t.plate_number, d.id as driver_id 
-    FROM trucks t 
-    LEFT JOIN drivers d ON t.id = d.truck_id 
-    WHERE t.user_id = $user_id 
-    ORDER BY t.name
-");
-$trucks = [];
-while($t = $trucks_res->fetch_assoc()) $trucks[] = $t;
 ?>
 <!DOCTYPE html>
 <html lang="bn">
@@ -149,17 +139,10 @@ while($t = $trucks_res->fetch_assoc()) $trucks[] = $t;
                     </div>
                 </div>
 
-                <div class="form-group" style="margin-bottom: 24px;">
-                    <label style="display: block; font-size: 14px; margin-bottom: 6px;">নিযুক্ত গাড়ি</label>
-                    <select id="truck_id" class="form-control" style="width:100%; padding:10px; border:1px solid #DDD; border-radius:8px;">
-                        <option value="">কোনো গাড়ি নয়</option>
-                        <?php foreach($trucks as $t): ?>
-                            <option value="<?php echo $t['id']; ?>" <?php echo $t['driver_id'] ? 'data-assigned="true" style="color:#AAA;"' : ''; ?>>
-                                <?php echo $t['name']; ?> (<?php echo $t['plate_number']; ?>) 
-                                <?php echo $t['driver_id'] ? '[ইতোমধ্যেই নিযুক্ত]' : ''; ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
+                <!-- Truck assignment is done from the Trucks page -->
+                <div style="background:#FFF8E1; border:1px solid #FFE082; border-radius:8px; padding:10px 14px; margin-bottom:20px; font-size:13px; color:#795548; display:flex; align-items:center; gap:8px;">
+                    <i class="fas fa-info-circle" style="color:#FFA000;"></i>
+                    গাড়ি নিযুক্ত করতে <a href="trucks.php" style="color:var(--primary-red); font-weight:600;">গাড়ি সমূহ</a> পেজে যান।
                 </div>
 
                 <button type="submit" class="btn-pro btn-pro-primary" style="width: 100%; justify-content: center; padding: 14px;">
@@ -272,9 +255,8 @@ while($t = $trucks_res->fetch_assoc()) $trucks[] = $t;
                 document.getElementById('driverId').value = d.id;
                 document.getElementById('name').value = d.driver_name;
                 document.getElementById('phone').value = d.phone_number;
-                document.getElementById('license_no').value = d.license_number;
-                document.getElementById('license_expiry').value = d.license_expiry;
-                document.getElementById('truck_id').value = d.truck_id || '';
+                document.getElementById('license_no').value = d.license_number || '';
+                document.getElementById('license_expiry').value = d.license_expiry || '';
                 
                 if (d.driver_image) {
                     document.getElementById('driverPreview').innerHTML = `<img src="${d.driver_image}" style="width: 100%; height: 100%; object-fit: cover;">`;
@@ -300,14 +282,13 @@ while($t = $trucks_res->fetch_assoc()) $trucks[] = $t;
             formData.append('phone_number', document.getElementById('phone').value);
             formData.append('license_number', document.getElementById('license_no').value);
             formData.append('license_expiry', document.getElementById('license_expiry').value);
-            formData.append('truck_id', document.getElementById('truck_id').value);
             
             const fileInput = document.getElementById('driver_photo');
             if (fileInput.files[0]) {
                 formData.append('driver_photo', fileInput.files[0]);
             }
 
-            const apiUrl = id ? 'api/driver_api.php' : 'api/add_driver_strict.php';
+            const apiUrl = 'api/driver_api.php';
 
             const res = await fetch(apiUrl, {
                 method: 'POST',

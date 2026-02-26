@@ -5,8 +5,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     
     // LOGIN HANDLING
     if (isset($_POST['action']) && $_POST['action'] == 'login') {
-        $phone = $conn->real_escape_string($_POST['phone'] ?? '');
-        $password = $_POST['password'] ?? '';
+        // Support generic names to prevent auto-fill
+        $phone = $conn->real_escape_string($_POST['identifier'] ?? $_POST['phone'] ?? '');
+        $password = $_POST['user_pass'] ?? $_POST['password'] ?? '';
         
         if (!empty($phone) && !empty($password)) {
             // Sanitize phone: remove spaces, dashes, etc.

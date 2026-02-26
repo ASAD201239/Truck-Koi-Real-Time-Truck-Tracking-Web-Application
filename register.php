@@ -41,15 +41,22 @@ if (isLoggedIn()) {
             <input type="hidden" name="action" value="register">
             <div class="form-group">
                 <label>আপনার নাম</label>
-                <input type="text" name="name" id="reg_name" class="form-control" placeholder="যেমন: মোঃ সাকিব হাসান" required autocomplete="off">
+                <div class="input-container">
+                    <i class="fas fa-user"></i>
+                    <input type="text" name="name" id="reg_name" class="form-control" placeholder="যেমন: মোঃ সাকিব হাসান" required autocomplete="off">
+                </div>
             </div>
             <div class="form-group">
                 <label>ফোন নম্বর</label>
-                <input type="tel" name="phone" id="reg_phone" class="form-control" placeholder="০১৭১xxxxxxx" required autocomplete="off">
+                <div class="input-container">
+                    <i class="fas fa-phone"></i>
+                    <input type="tel" name="phone" id="reg_phone" class="form-control" placeholder="০১৭১xxxxxxx" required autocomplete="off">
+                </div>
             </div>
             <div class="form-group">
                 <label>পাসওয়ার্ড</label>
                 <div class="password-wrapper">
+                    <i class="fas fa-lock"></i>
                     <input type="password" name="password" id="reg_pass" class="form-control" placeholder="কমপক্ষে ৬ ক্যারেক্টার" required minlength="6" autocomplete="new-password">
                     <i class="fas fa-eye password-toggle" onclick="togglePassword('reg_pass', this)"></i>
                 </div>
@@ -57,6 +64,7 @@ if (isLoggedIn()) {
             <div class="form-group">
                 <label>পাসওয়ার্ড নিশ্চিত করুন</label>
                 <div class="password-wrapper">
+                    <i class="fas fa-shield-alt"></i>
                     <input type="password" name="confirm_password" id="reg_confirm_pass" class="form-control" placeholder="আবার পাসওয়ার্ড দিন" required minlength="6" autocomplete="new-password">
                     <i class="fas fa-eye password-toggle" onclick="togglePassword('reg_confirm_pass', this)"></i>
                 </div>

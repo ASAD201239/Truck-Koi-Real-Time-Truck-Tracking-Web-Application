@@ -39,17 +39,27 @@ if (isLoggedIn()) {
         <form action="auth_process.php" method="POST" autocomplete="off">
             <input type="hidden" name="action" value="login">
             <div class="form-group">
-                <label>ফোন নম্বর</label>
-                <input type="tel" name="phone" id="login_phone" class="form-control" placeholder="০১৭১xxxxxxx" required autocomplete="off">
+                <label>ফোন নম্বর / ইমেইল</label>
+                <div class="input-container">
+                    <i class="fas fa-user-circle"></i>
+                    <input type="text" name="identifier" id="login_id_v3" class="form-control" placeholder="আপনার ফোন বা ইমেইল লিখুন" required autoComplete="off">
+                </div>
             </div>
             <div class="form-group">
                 <label>পাসওয়ার্ড</label>
                 <div class="password-wrapper">
-                    <input type="password" name="password" id="login_pass" class="form-control" placeholder="••••••••" required autocomplete="current-password">
-                    <i class="fas fa-eye password-toggle" onclick="togglePassword('login_pass', this)"></i>
+                    <i class="fas fa-lock"></i>
+                    <input type="password" name="user_pass" id="login_pass_v3" class="form-control" placeholder="পাসওয়ার্ড দিন" required autoComplete="new-password">
+                    <i class="fas fa-eye password-toggle" onclick="togglePassword('login_pass_v3', this)"></i>
                 </div>
             </div>
-            <button type="submit" class="btn-auth">লগইন করুন</button>
+            <div class="form-options">
+                <label class="remember-me">
+                    <input type="checkbox"> <span>মনে রেখো</span>
+                </label>
+                <a href="#" class="forgot-pass">পাসওয়ার্ড ভুলে গেছেন?</a>
+            </div>
+            <button type="submit" class="btn-auth">প্রবেশ করুন (লগইন)</button>
         </form>
 
         <div class="auth-footer">

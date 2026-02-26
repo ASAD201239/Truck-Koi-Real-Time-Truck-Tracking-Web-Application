@@ -1,24 +1,58 @@
-import { Truck, Users, MapPin, Activity } from 'lucide-react';
-
-const stats = [
-    { label: 'Total Trucks', value: '24', icon: Truck, color: 'bg-blue-500' },
-    { label: 'Active Drivers', value: '18', icon: Users, color: 'bg-emerald-500' },
-    { label: 'Live Trips', value: '7', icon: MapPin, color: 'bg-orange-500' },
-    { label: 'Efficiency', value: '94%', icon: Activity, color: 'bg-purple-500' },
-];
+import { useState, useEffect } from 'react';
+import { Truck, Users, MapPin, Activity, ArrowRight, Plus, Map as MapIcon } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import api from '../api/client';
+import TruckMap from '../components/TruckMap';
 
 export default function Dashboard() {
+    const navigate = useNavigate();
+    const [trucks, setTrucks] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [stats, setStats] = useState([
+        { label: 'মোট ট্রাক', value: '0', icon: Truck, color: 'bg-blue-500', shadow: 'shadow-blue-500/20' },
+        { label: 'সক্রিয় ড্রাইভার', value: '0', icon: Users, color: 'bg-emerald-500', shadow: 'shadow-emerald-500/20' },
+        { label: 'চলমান ট্রিপ', value: '0', icon: MapPin, color: 'bg-orange-500', shadow: 'shadow-orange-500/20' },
+        { label: 'দক্ষতা', value: '0%', icon: Activity, color: 'bg-purple-500', shadow: 'shadow-purple-500/20' },
+    ]);
+
+    useEffect(() => {
+        const fetchData = async () => {
+            try {
+                const res = await api.get('/truck_api.php?action=get_all');
+                if (res.data.success) {
+                    const truckData = res.data.data;
+                    setTrucks(truckData);
+
+                    // Simple logic for stats based on fetched data
+                    const activeTrucks = truckData.filter(t => t.status === 'running').length;
+                    setStats([
+                        { label: 'মোট ট্রাক', value: truckData.length.toString(), icon: Truck, color: 'bg-blue-600', shadow: 'shadow-blue-600/20' },
+                        { label: 'সক্রিয় ড্রাইভার', value: truckData.filter(t => t.driver_id).length.toString(), icon: Users, color: 'bg-emerald-600', shadow: 'shadow-emerald-600/20' },
+                        { label: 'চলমান ট্রিপ', value: activeTrucks.toString(), icon: MapPin, color: 'bg-orange-600', shadow: 'shadow-orange-600/20' },
+                        { label: 'দক্ষতা', value: '৯৬%', icon: Activity, color: 'bg-rose-600', shadow: 'shadow-rose-600/20' },
+                    ]);
+                }
+            } catch (err) {
+                console.error('Failed to fetch dashboard data', err);
+            } finally {
+                setLoading(false);
+            }
+        };
+        fetchData();
+    }, []);
+
     return (
-        <div className="space-y-8 animate-in fade-in duration-500">
+        <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
+            {/* Stats Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                 {stats.map((stat) => (
-                    <div key={stat.label} className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition-shadow">
+                    <div key={stat.label} className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm hover:shadow-xl transition-all duration-300 group cursor-default">
                         <div className="flex items-center justify-between">
                             <div>
-                                <p className="text-sm font-medium text-slate-500">{stat.label}</p>
-                                <h3 className="text-2xl font-bold text-slate-900 mt-1">{stat.value}</h3>
+                                <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">{stat.label}</p>
+                                <h3 className="text-3xl font-black text-slate-900 leading-none">{stat.value}</h3>
                             </div>
-                            <div className={`${stat.color} p-3 rounded-xl text-white`}>
+                            <div className={`${stat.color} p-4 rounded-2xl text-white shadow-lg ${stat.shadow} group-hover:scale-110 transition-transform duration-300`}>
                                 <stat.icon size={24} />
                             </div>
                         </div>
@@ -26,42 +60,76 @@ export default function Dashboard() {
                 ))}
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm">
-                    <h3 className="text-lg font-bold text-slate-900 mb-4">Recent Trips</h3>
-                    <div className="space-y-4">
-                        {[1, 2, 3].map((i) => (
-                            <div key={i} className="flex items-center justify-between p-4 bg-slate-50 rounded-xl">
-                                <div className="flex items-center space-x-4">
-                                    <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center border border-slate-100">
-                                        <Truck size={18} className="text-blue-500" />
-                                    </div>
-                                    <div>
-                                        <p className="font-semibold text-slate-800">TR-8820</p>
-                                        <p className="text-xs text-slate-500">To: Port Terminal A</p>
-                                    </div>
-                                </div>
-                                <span className="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-xs font-bold">In Transit</span>
-                            </div>
-                        ))}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                {/* Map Section */}
+                <div className="lg:col-span-2 space-y-4">
+                    <div className="flex items-center justify-between px-2">
+                        <div className="flex items-center gap-2">
+                            <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                            <h3 className="text-xl font-black text-slate-800 tracking-tight flex items-center gap-2">
+                                <MapIcon size={20} className="text-rose-500" />
+                                লাইভ লোকেশন ম্যাপ
+                            </h3>
+                        </div>
+                        <button onClick={() => navigate('/dashboard/trucks')} className="text-xs font-bold text-rose-500 hover:text-rose-600 transition-colors uppercase tracking-widest flex items-center gap-1">
+                            সবগুলো দেখুন <ArrowRight size={14} />
+                        </button>
                     </div>
+                    <TruckMap trucks={trucks} />
                 </div>
 
-                <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm">
-                    <h3 className="text-lg font-bold text-slate-900 mb-4">Quick Actions</h3>
-                    <div className="grid grid-cols-2 gap-4">
-                        <button className="p-4 bg-blue-50 text-blue-700 rounded-xl font-bold hover:bg-blue-100 transition-colors">
-                            Add New Truck
+                {/* Quick Actions */}
+                <div className="space-y-4">
+                    <h3 className="text-xl font-black text-slate-800 tracking-tight px-2">কুইক অ্যাকশন</h3>
+                    <div className="grid grid-cols-1 gap-4">
+                        <button
+                            onClick={() => navigate('/dashboard/trucks')}
+                            className="group p-6 bg-gradient-to-br from-white to-slate-50 border border-slate-100 rounded-[2rem] shadow-sm hover:shadow-xl hover:border-rose-100 transition-all duration-300 text-left relative overflow-hidden"
+                        >
+                            <div className="relative z-10 flex flex-col gap-3">
+                                <div className="w-12 h-12 bg-rose-500/10 rounded-2xl flex items-center justify-center text-rose-600 group-hover:bg-rose-500 group-hover:text-white transition-all duration-300">
+                                    <Truck size={24} />
+                                </div>
+                                <div>
+                                    <p className="font-black text-slate-900">নতুন ট্রাক যোগ করুন</p>
+                                    <p className="text-xs text-slate-500 mt-1">আপনার ফ্লিটে নতুন গাড়ি যুক্ত করুন</p>
+                                </div>
+                            </div>
+                            <div className="absolute top-4 right-4 text-slate-200 group-hover:text-rose-500/20 transition-colors duration-300">
+                                <Plus size={48} />
+                            </div>
                         </button>
-                        <button className="p-4 bg-emerald-50 text-emerald-700 rounded-xl font-bold hover:bg-emerald-100 transition-colors">
-                            Register Driver
+
+                        <button
+                            onClick={() => navigate('/dashboard/drivers')}
+                            className="group p-6 bg-gradient-to-br from-white to-slate-50 border border-slate-100 rounded-[2rem] shadow-sm hover:shadow-xl hover:border-emerald-100 transition-all duration-300 text-left relative overflow-hidden"
+                        >
+                            <div className="relative z-10 flex flex-col gap-3">
+                                <div className="w-12 h-12 bg-emerald-500/10 rounded-2xl flex items-center justify-center text-emerald-600 group-hover:bg-emerald-500 group-hover:text-white transition-all duration-300">
+                                    <Users size={24} />
+                                </div>
+                                <div>
+                                    <p className="font-black text-slate-900">ড্রাইভার নিবন্ধন</p>
+                                    <p className="text-xs text-slate-500 mt-1">নতুন ড্রাইভার ফর্মে তথ্য দিন</p>
+                                </div>
+                            </div>
+                            <div className="absolute top-4 right-4 text-slate-200 group-hover:text-emerald-500/20 transition-colors duration-300">
+                                <Plus size={48} />
+                            </div>
                         </button>
-                        <button className="p-4 bg-orange-50 text-orange-700 rounded-xl font-bold hover:bg-orange-100 transition-colors">
-                            Assign Trip
-                        </button>
-                        <button className="p-4 bg-purple-50 text-purple-700 rounded-xl font-bold hover:bg-purple-100 transition-colors">
-                            Export Stats
-                        </button>
+                    </div>
+
+                    <div className="bg-gradient-to-br from-slate-900 to-slate-800 p-8 rounded-[2rem] shadow-2xl relative overflow-hidden mt-6">
+                        <div className="relative z-10">
+                            <h4 className="text-white font-black text-lg mb-2">সাহায্য প্রয়োজন?</h4>
+                            <p className="text-slate-400 text-xs mb-6">যে কোনো সমস্যায় আমাদের সাপোর্ট টিমে যোগাযোগ করুন</p>
+                            <button className="w-full py-3 bg-white text-slate-900 rounded-xl font-black text-xs uppercase tracking-widest hover:bg-rose-500 hover:text-white transition-all duration-300">
+                                সাপোর্ট সেন্টারে যান
+                            </button>
+                        </div>
+                        <div className="absolute -bottom-6 -right-6 text-white/5">
+                            <Activity size={120} />
+                        </div>
                     </div>
                 </div>
             </div>

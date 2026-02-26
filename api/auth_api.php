@@ -2,84 +2,226 @@
 header('Content-Type: application/json');
 require_once '../init.php';
 
-$input = json_decode(file_get_contents('php://input'), true) ?? $_POST;
-$action = $input['action'] ?? '';
+$input  = json_decode(file_get_contents('php://input'), true) ?? [];
+$input  = array_merge($_POST, $input); // merge form-data fallback
+$action = $input['action'] ?? $_GET['action'] ?? '';
 
+// ─── LOGIN ────────────────────────────────────────────────────────────────────
 if ($action === 'login') {
-    $phone = $conn->real_escape_string($input['email'] ?? $input['phone'] ?? ''); // Map email/phone for convenience
-    $password = $input['password'] ?? '';
-    
-    if (!empty($phone) && !empty($password)) {
-        // Robust phone matching: strip everything but digits and match last 10 digits
-        $digits = preg_replace('/[^0-9]/', '', $phone);
-        $search_condition = "email = '$phone' OR username = '$phone'";
-        
-        if (strlen($digits) >= 10) {
-            $last10 = substr($digits, -10);
-            $search_condition .= " OR phone LIKE '%$last10'";
-        } else {
-            $search_condition .= " OR phone = '$phone'";
-        }
-        
-        $sql = "SELECT * FROM users WHERE $search_condition LIMIT 1";
-        $result = $conn->query($sql);
-        
-        if ($result && $result->num_rows > 0) {
-            $user = $result->fetch_assoc();
-            
-            // Allow both hashed passwords (password_verify) AND plain-text passwords (direct comparison)
-            $is_match = false;
-            if (password_verify($password, $user['password'])) {
-                $is_match = true;
-            } elseif ($password === $user['password']) {
-                $is_match = true;
-                // Proactively hash the password for security if it was plain-text
-                $new_hash = password_hash($password, PASSWORD_DEFAULT);
-                $conn->query("UPDATE users SET password = '$new_hash' WHERE id = {$user['id']}");
-            }
 
-            if ($is_match) {
-                $_SESSION['user_id'] = $user['id'];
-                $_SESSION['user_name'] = $user['name'] ?? 'User';
-                
-                echo json_encode([
-                    'success' => true,
-                    'user' => [
-                        'id' => $user['id'],
-                        'name' => $user['name'] ?? 'User',
-                        'phone' => $user['phone'] ?? '',
-                        'avatar' => $user['profile_image'] ?? null
-                    ]
-                ]);
-            } else {
-                echo json_encode(['success' => false, 'message' => 'পাসওয়ার্ড সঠিক নয়']);
-            }
-        } else {
-            echo json_encode(['success' => false, 'message' => 'ব্যবহারকারী পাওয়া যায়নি']);
-        }
+    $identifier = trim($input['identifier'] ?? $input['email'] ?? $input['phone'] ?? $input['user_login'] ?? '');
+    $password   = $input['user_pass'] ?? $input['password'] ?? $input['pass'] ?? '';
+    $login_role = trim($input['role'] ?? '');
 
+    $identifier = trim($identifier);
+    $password   = trim($password);
+
+    if (empty($identifier)) {
+        echo json_encode(['success' => false, 'message' => 'ইমেইল বা ফোন নম্বর দিন']);
+        exit;
+    }
+    if (empty($password)) {
+        echo json_encode(['success' => false, 'message' => 'পাসওয়ার্ড দিন']);
+        exit;
+    }
+
+    // Convert Bengali digits → English digits
+    $bnDigits   = ['০','১','২','৩','৪','৫','৬','৭','৮','৯'];
+    $enDigits   = ['0','1','2','3','4','5','6','7','8','9'];
+    $identEn    = str_replace($bnDigits, $enDigits, $identifier);
+    $cleanPhone = preg_replace('/[^0-9]/', '', $identEn);
+
+    $esc_id    = $conn->real_escape_string($identifier);
+    $esc_idEn  = $conn->real_escape_string($identEn);
+
+    // Build WHERE clause: match email OR phone OR name
+    $where = "(email = '$esc_id' OR email = '$esc_idEn'";
+    if (!empty($cleanPhone)) {
+        $esc_phone = $conn->real_escape_string($cleanPhone);
+        $where .= " OR phone = '$esc_phone'";
+        if (strlen($cleanPhone) >= 6) {
+            $suffix = $conn->real_escape_string(substr($cleanPhone, -10));
+            $where .= " OR phone LIKE '%$suffix'";
+        }
+    }
+    $where .= " OR name = '$esc_id')";
+
+    // Optional role filter
+    $role_filter = '';
+    if (!empty($login_role) && in_array($login_role, ['owner', 'driver'])) {
+        $esc_role    = $conn->real_escape_string($login_role);
+        $role_filter = " AND role = '$esc_role'";
+    }
+
+    $sql    = "SELECT * FROM users WHERE $where $role_filter LIMIT 1";
+    $result = $conn->query($sql);
+
+    if (!$result) {
+        echo json_encode(['success' => false, 'message' => 'ডাটাবেজ ত্রুটি: ' . $conn->error]);
+        exit;
+    }
+
+    if ($result->num_rows === 0) {
+        echo json_encode(['success' => false, 'message' => 'ব্যবহারকারী পাওয়া যায়নি']);
+        exit;
+    }
+
+    $user    = $result->fetch_assoc();
+    $db_pass = trim($user['password'] ?? '');
+
+    // Verify password (bcrypt or plain-text auto-upgrade)
+    $is_match = false;
+    if (!empty($db_pass)) {
+        if (password_verify($password, $db_pass)) {
+            $is_match = true;
+        } elseif ($password === $db_pass) {
+            // Plain-text password stored — hash it now
+            $new_hash = password_hash($password, PASSWORD_DEFAULT, ['cost' => 10]);
+            $uid_safe = (int)$user['id'];
+            $conn->query("UPDATE users SET password = '$new_hash' WHERE id = $uid_safe");
+            $is_match = true;
+        }
+    }
+
+    if (!$is_match) {
+        echo json_encode(['success' => false, 'message' => 'পাসওয়ার্ড সঠিক নয়']);
+        exit;
+    }
+
+    // ── Success: set session + generate JWT ────────────────────────────────
+    $_SESSION['user_id']    = $user['id'];
+    $_SESSION['user_name']  = $user['name']          ?? 'User';
+    $_SESSION['user_phone'] = $user['phone']          ?? '';
+    $_SESSION['user_email'] = $user['email']          ?? '';
+    $_SESSION['user_avatar']= $user['profile_image']  ?? null;
+    $_SESSION['user_role']  = $user['role']           ?? 'owner';
+
+    $token = generateJWT($user['id'], $user['role']);
+
+    echo json_encode([
+        'success' => true,
+        'token'   => $token,
+        'user'    => [
+            'id'           => (int)$user['id'],
+            'name'         => $user['name']         ?? 'User',
+            'email'        => $user['email']         ?? '',
+            'role'         => $user['role']          ?? 'owner',
+            'profileImage' => $user['profile_image'] ?? null,
+        ],
+    ]);
+}
+
+// ─── REGISTER ─────────────────────────────────────────────────────────────────
+elseif ($action === 'register') {
+
+    $name     = trim($input['name']     ?? '');
+    $phone    = trim($input['phone']    ?? '');
+    $email    = trim($input['email']    ?? '');
+    $password = $input['password']      ?? '';
+    $role     = trim($input['role']     ?? 'owner');
+
+    // ── Validation ────────────────────────────────────────────────────────
+    if (empty($name)) {
+        echo json_encode(['success' => false, 'message' => 'নাম দিন']); exit;
+    }
+    if (strlen($name) < 3) {
+        echo json_encode(['success' => false, 'message' => 'নাম কমপক্ষে ৩ অক্ষর হতে হবে']); exit;
+    }
+    if (empty($phone) && empty($email)) {
+        echo json_encode(['success' => false, 'message' => 'ফোন নম্বর বা ইমেইল দিন']); exit;
+    }
+    if (!empty($email) && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        echo json_encode(['success' => false, 'message' => 'ইমেইল ঠিকানা সঠিক নয়']); exit;
+    }
+    if (empty($password)) {
+        echo json_encode(['success' => false, 'message' => 'পাসওয়ার্ড দিন']); exit;
+    }
+    if (strlen($password) < 6) {
+        echo json_encode(['success' => false, 'message' => 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষর হতে হবে']); exit;
+    }
+    if (!in_array($role, ['owner', 'driver'])) {
+        $role = 'owner';
+    }
+
+    $esc_name  = $conn->real_escape_string($name);
+    $esc_phone = $conn->real_escape_string($phone);
+    $esc_email = $conn->real_escape_string($email);
+
+    // ── Duplicate check ───────────────────────────────────────────────────
+    if (!empty($phone)) {
+        $c = $conn->query("SELECT id FROM users WHERE phone = '$esc_phone' LIMIT 1");
+        if ($c && $c->num_rows > 0) {
+            echo json_encode(['success' => false, 'message' => 'এই ফোন নম্বরটি আগে থেকেই নিবন্ধিত']); exit;
+        }
+    }
+    if (!empty($email)) {
+        $c = $conn->query("SELECT id FROM users WHERE email = '$esc_email' LIMIT 1");
+        if ($c && $c->num_rows > 0) {
+            echo json_encode(['success' => false, 'message' => 'এই ইমেইলটি আগে থেকেই নিবন্ধিত']); exit;
+        }
+    }
+
+    // ── Hash password & insert ────────────────────────────────────────────
+    $hashed = password_hash($password, PASSWORD_DEFAULT, ['cost' => 10]);
+
+    $sql = "INSERT INTO users (name, phone, email, password, role)
+            VALUES ('$esc_name', '$esc_phone', '$esc_email', '$hashed', '$role')";
+
+    if ($conn->query($sql)) {
+        $new_id = $conn->insert_id;
+
+        $_SESSION['user_id']    = $new_id;
+        $_SESSION['user_name']  = $name;
+        $_SESSION['user_phone'] = $phone;
+        $_SESSION['user_email'] = $email;
+        $_SESSION['user_role']  = $role;
+
+        $token = generateJWT($new_id, $role);
+
+        echo json_encode([
+            'success' => true,
+            'message' => 'অ্যাকাউন্ট তৈরি হয়েছে',
+            'token'   => $token,
+            'user'    => [
+                'id'           => (int)$new_id,
+                'name'         => $name,
+                'email'        => $email,
+                'role'         => $role,
+                'profileImage' => null,
+            ],
+        ]);
     } else {
-        echo json_encode(['success' => false, 'message' => 'Please fill all fields']);
+        echo json_encode(['success' => false, 'message' => 'নিবন্ধন ব্যর্থ হয়েছে: ' . $conn->error]);
     }
 }
 
+// ─── CHECK SESSION / TOKEN ────────────────────────────────────────────────────
 elseif ($action === 'check_session') {
-    if (isLoggedIn()) {
+    $authUser = getAuthUser();
+    if ($authUser) {
         echo json_encode([
             'success' => true,
-            'user' => [
-                'id' => $_SESSION['user_id'],
-                'name' => $_SESSION['user_name'] ?? 'Admin',
-                'avatar' => $_SESSION['user_avatar'] ?? null
-            ]
+            'user'    => [
+                'id'           => (int)$authUser['id'],
+                'name'         => $authUser['name']          ?? 'User',
+                'email'        => $authUser['email']         ?? '',
+                'role'         => $authUser['role']          ?? 'owner',
+                'profileImage' => $authUser['profile_image'] ?? null,
+            ],
         ]);
     } else {
         echo json_encode(['success' => false]);
     }
 }
 
+// ─── LOGOUT ───────────────────────────────────────────────────────────────────
 elseif ($action === 'logout') {
     session_destroy();
-    echo json_encode(['success' => true]);
+    echo json_encode(['success' => true, 'message' => 'লগআউট সফল হয়েছে']);
+}
+
+// ─── UNKNOWN ACTION ───────────────────────────────────────────────────────────
+else {
+    echo json_encode(['success' => false, 'message' => 'Invalid action: ' . htmlspecialchars($action)]);
 }
 ?>

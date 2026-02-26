@@ -21,8 +21,8 @@ export default function Login() {
             // For now, assuming user_api.php handles login
             const res = await api.post('/auth_api.php', {
                 action: 'login',
-                email,
-                password
+                identifier: email, // Changed from email to identifier
+                user_pass: password // Changed from password to user_pass
             });
 
             if (res.data.success) {
@@ -39,11 +39,11 @@ export default function Login() {
 
     return (
         <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_50%,rgba(37,99,235,0.1),transparent)] pointer-events-none" />
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_50%,rgba(220,20,60,0.1),transparent)] pointer-events-none" />
 
             <div className="w-full max-w-md space-y-8 relative">
                 <div className="text-center">
-                    <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-blue-600 text-white shadow-xl shadow-blue-500/20 mb-6">
+                    <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-rose-600 text-white shadow-xl shadow-rose-500/20 mb-6">
                         <Lock size={32} />
                     </div>
                     <h1 className="text-3xl font-bold text-white tracking-tight">Welcome Back</h1>
@@ -63,14 +63,16 @@ export default function Login() {
                                 <label className="block text-sm font-medium text-slate-400 mb-1.5 ml-1">Username / Phone / Email</label>
 
                                 <div className="relative group">
-                                    <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-500 group-focus-within:text-blue-500 transition-colors">
+                                    <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-500 group-focus-within:text-rose-500 transition-colors">
                                         <Mail size={18} />
                                     </div>
                                     <input
-                                        type="email"
+                                        type="text"
+                                        name="identifier" // Generic name
                                         required
-                                        className="block w-full pl-11 pr-4 py-3 bg-slate-800/50 border border-slate-700 rounded-2xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
-                                        placeholder="admin@example.com"
+                                        autoComplete="off"
+                                        className="block w-full pl-11 pr-4 py-3 bg-slate-800/50 border border-slate-700 rounded-2xl text-white placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 transition-all"
+                                        placeholder="Phone, email or username"
                                         value={email}
                                         onChange={(e) => setEmail(e.target.value)}
                                     />
@@ -80,14 +82,16 @@ export default function Login() {
                             <div>
                                 <label className="block text-sm font-medium text-slate-400 mb-1.5 ml-1">Password</label>
                                 <div className="relative group">
-                                    <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-500 group-focus-within:text-blue-500 transition-colors">
+                                    <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-500 group-focus-within:text-rose-500 transition-colors">
                                         <Lock size={18} />
                                     </div>
                                     <input
                                         type={showPassword ? "text" : "password"}
+                                        name="user_pass" // Generic name
                                         required
-                                        className="block w-full pl-11 pr-12 py-3 bg-slate-800/50 border border-slate-700 rounded-2xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
-                                        placeholder="••••••••"
+                                        autoComplete="new-password"
+                                        className="block w-full pl-11 pr-12 py-3 bg-slate-800/50 border border-slate-700 rounded-2xl text-white placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 transition-all"
+                                        placeholder="Enter your password"
                                         value={password}
                                         onChange={(e) => setPassword(e.target.value)}
                                     />
@@ -102,9 +106,17 @@ export default function Login() {
                             </div>
                         </div>
 
+                        <div className="flex items-center justify-between text-sm">
+                            <label className="flex items-center space-x-2 text-slate-400 cursor-pointer">
+                                <input type="checkbox" className="rounded border-slate-700 bg-slate-800 text-rose-600 focus:ring-offset-slate-900" />
+                                <span>Remember me</span>
+                            </label>
+                            <a href="#" className="text-rose-400 hover:text-rose-300 transition-colors">Forgot password?</a>
+                        </div>
+
                         <button
                             disabled={loading}
-                            className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 px-4 rounded-2xl shadow-lg shadow-blue-500/25 transition-all flex items-center justify-center space-x-2 group disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="w-full bg-rose-600 hover:bg-rose-500 text-white font-bold py-3 px-4 rounded-2xl shadow-lg shadow-rose-500/25 transition-all flex items-center justify-center space-x-2 group disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             {loading ? (
                                 <Loader2 className="animate-spin" size={20} />
@@ -120,7 +132,7 @@ export default function Login() {
                     <div className="mt-8 pt-8 border-t border-slate-800 text-center">
                         <p className="text-slate-500 text-sm">
                             Don't have an account?{' '}
-                            <a href="#" className="text-blue-400 font-semibold hover:text-blue-300 transition-colors">Create account</a>
+                            <a href="#" className="text-rose-400 font-semibold hover:text-rose-300 transition-colors">Create account</a>
                         </p>
                     </div>
                 </div>

@@ -18,6 +18,10 @@ if ($method === 'GET') {
                 FROM drivers d 
                 LEFT JOIN trucks t ON d.truck_id = t.id 
                 WHERE d.id = $id AND d.user_id = $user_id";
+    } elseif (isset($_GET['action']) && $_GET['action'] === 'get_free') {
+        $sql = "SELECT * FROM drivers 
+                WHERE user_id = $user_id AND (truck_id IS NULL OR truck_id = 0)
+                ORDER BY driver_name ASC";
     } else {
         $sql = "SELECT d.*, t.truck_name 
                 FROM drivers d 
@@ -25,6 +29,7 @@ if ($method === 'GET') {
                 WHERE d.user_id = $user_id 
                 ORDER BY d.created_at DESC";
     }
+
     
     $result = $conn->query($sql);
     $data = [];
@@ -81,7 +86,12 @@ if ($method === 'POST') {
                 VALUES ($user_id, $truck_val, '$name', '$phone', '$license', '$expiry', $img_val)";
                 
         if ($conn->query($sql)) {
-            echo json_encode(['success' => true, 'message' => 'ড্রাইভার সফলভাবে যুক্ত হয়েছে', 'id' => $conn->insert_id]);
+            $driver_id = $conn->insert_id;
+            // If a truck was assigned, update that truck record
+            if ($truck_id > 0) {
+                $conn->query("UPDATE trucks SET driver_id = $driver_id WHERE id = $truck_id AND user_id = $user_id");
+            }
+            echo json_encode(['success' => true, 'message' => 'ড্রাইভার সফলভাবে যুক্ত হয়েছে', 'id' => $driver_id]);
         } else {
             echo json_encode(['success' => false, 'message' => 'তৈরি করতে সমস্যা হয়েছে: ' . $conn->error]);
         }
@@ -129,10 +139,18 @@ if ($method === 'POST') {
                 WHERE id = $id AND user_id = $user_id";
                 
         if ($conn->query($sql)) {
+            // Reset any truck previously assigned to this driver but not currently assigned
+            $conn->query("UPDATE trucks SET driver_id = NULL WHERE driver_id = $id AND id != $truck_val AND user_id = $user_id");
+            
+            // If a new truck was assigned, update that truck record
+            if ($truck_id > 0) {
+                $conn->query("UPDATE trucks SET driver_id = $id WHERE id = $truck_id AND user_id = $user_id");
+            }
             echo json_encode(['success' => true, 'message' => 'তথ্য আপডেট করা হয়েছে']);
         } else {
             echo json_encode(['success' => false, 'message' => 'আপডেট করতে সমস্যা হয়েছে: ' . $conn->error]);
         }
+
     }
 
     // DELETE DRIVER

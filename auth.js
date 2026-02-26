@@ -1,6 +1,4 @@
-// =============================================
-//    TRUCK KOI — AUTH FORM VALIDATION
-// =============================================
+
 
 document.addEventListener('DOMContentLoaded', function () {
 

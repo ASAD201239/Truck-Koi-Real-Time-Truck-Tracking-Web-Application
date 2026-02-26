@@ -18,6 +18,10 @@ if ($method === 'GET') {
                 FROM trucks t 
                 LEFT JOIN drivers d ON t.driver_id = d.id 
                 WHERE t.id = $id AND t.user_id = $user_id";
+    } elseif (isset($_GET['action']) && $_GET['action'] === 'get_free') {
+        $sql = "SELECT * FROM trucks 
+                WHERE user_id = $user_id AND (driver_id IS NULL OR driver_id = 0)
+                ORDER BY name ASC";
     } else {
         $sql = "SELECT t.*, d.driver_name 
                 FROM trucks t 
@@ -25,6 +29,7 @@ if ($method === 'GET') {
                 WHERE t.user_id = $user_id 
                 ORDER BY t.created_at DESC";
     }
+
     
     $result = $conn->query($sql);
     $data = [];
@@ -70,17 +75,23 @@ if ($method === 'POST') {
             }
         }
 
-        $d_val = $driver_id ? $driver_id : "NULL";
+        $d_val = ($driver_id !== null && $driver_id > 0) ? $driver_id : "NULL";
         $img_val = $truck_image ? "'$truck_image'" : "NULL";
         
         $sql = "INSERT INTO trucks (user_id, name, truck_name, plate_number, driver_id, gps_device_id, brand, truck_image) 
                 VALUES ($user_id, '$name', '$name', '$plate', $d_val, '$device_id', '$brand', $img_val)";
                 
         if ($conn->query($sql)) {
-            echo json_encode(['success' => true, 'message' => 'ট্রাক সফলভাবে যুক্ত হয়েছে', 'id' => $conn->insert_id]);
+            $truck_id = $conn->insert_id;
+            // If a driver was assigned, update the driver record to point to this truck
+            if ($driver_id > 0) {
+                $conn->query("UPDATE drivers SET truck_id = $truck_id WHERE id = $driver_id AND user_id = $user_id");
+            }
+            echo json_encode(['success' => true, 'message' => 'ট্রাক সফলভাবে যুক্ত হয়েছে', 'id' => $truck_id]);
         } else {
             echo json_encode(['success' => false, 'message' => 'তৈরি করতে সমস্যা হয়েছে: ' . $conn->error]);
         }
+
     }
 
     // UPDATE TRUCK
@@ -107,7 +118,7 @@ if ($method === 'POST') {
             }
         }
 
-        $d_val = $driver_id ? $driver_id : "NULL";
+        $d_val = ($driver_id !== null && $driver_id > 0) ? $driver_id : "NULL";
         $img_sql = $truck_image ? ", truck_image = '$truck_image'" : "";
         
         $sql = "UPDATE trucks SET 
@@ -121,10 +132,19 @@ if ($method === 'POST') {
                 WHERE id = $id AND user_id = $user_id";
                 
         if ($conn->query($sql)) {
+            // Reset any driver previously assigned to this truck but not currently assigned
+            $conn->query("UPDATE drivers SET truck_id = NULL WHERE truck_id = $id AND id != $d_val AND user_id = $user_id");
+            
+            // If a new driver was assigned, update that driver record
+            if ($driver_id > 0) {
+                $conn->query("UPDATE drivers SET truck_id = $id WHERE id = $driver_id AND user_id = $user_id");
+            }
+            
             echo json_encode(['success' => true, 'message' => 'তথ্য আপডেট করা হয়েছে']);
         } else {
             echo json_encode(['success' => false, 'message' => 'আপডেট করতে সমস্যা হয়েছে: ' . $conn->error]);
         }
+
     }
 
     // DELETE TRUCK
