@@ -9,12 +9,14 @@ import Subscriptions from './pages/Subscriptions';
 import SuperAdmin from './pages/SuperAdmin';
 import LiveTracking from './pages/LiveTracking';
 import AyBey from './pages/AyBey';
+import RouteHistory from './pages/RouteHistory';
 
 import Landing from './pages/Landing';
 import OwnerLogin from './pages/OwnerLogin';
 import DriverLogin from './pages/DriverLogin';
 import OwnerRegister from './pages/OwnerRegister';
 import DriverRegister from './pages/DriverRegister';
+import Settings from './pages/Settings';
 
 import api from './api/client';
 
@@ -146,8 +148,8 @@ function App() {
           {user?.role === 'super_admin' && (
             <Route path="super-admin" element={<SuperAdmin />} />
           )}
-          <Route path="history" element={<div className="p-8 text-center text-slate-500">ইতিহাস আসছে...</div>} />
-          <Route path="settings" element={<div className="p-8 text-center text-slate-500">সেটিংস আসছে...</div>} />
+          <Route path="history" element={<RouteHistory />} />
+          <Route path="settings" element={<Settings user={user} setUser={setUser} />} />
         </Route>
 
         {/* ── Driver Dashboard (role: driver) ───────────────────── */}
@@ -157,8 +159,8 @@ function App() {
             : <Navigate to="/welcome" />}>
           <Route index element={<Dashboard />} />
           <Route path="live-tracking" element={<LiveTracking />} />
-          <Route path="history" element={<div className="p-8 text-center text-slate-500">ট্রিপ ইতিহাস আসছে...</div>} />
-          <Route path="settings" element={<div className="p-8 text-center text-slate-500">সেটিংস আসছে...</div>} />
+          <Route path="history" element={<RouteHistory />} />
+          <Route path="settings" element={<Settings user={user} setUser={setUser} />} />
         </Route>
 
         {/* ── Catch-all ─────────────────────────────────────────── */}

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { DollarSign, TrendingUp, TrendingDown, Truck, Calendar, Search, BarChart3, Receipt, Fuel, Users, Milestone, Calculator } from 'lucide-react';
+import { DollarSign, TrendingUp, TrendingDown, Truck, Calendar, Search, BarChart3, Receipt, Fuel, Users, Milestone, Calculator, Plus } from 'lucide-react';
 import api from '../api/client';
 
 export default function AyBey() {
@@ -8,14 +8,42 @@ export default function AyBey() {
     const [trucks, setTrucks] = useState([]);
     const [loading, setLoading] = useState(true);
     const [filters, setFilters] = useState({ truck_id: '', date_from: '', date_to: '', search: '' });
+
+    // ── New States ────────────────────────────────────────────────────────
+    const [selectedMonth, setSelectedMonth] = useState(''); // Empty = Last 30 days
+    const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+    const [createForm, setCreateForm] = useState({
+        truck_id: '',
+        trip_date: new Date().toISOString().split('T')[0],
+        start_location: '',
+        end_location: '',
+        trip_income: 0,
+        fuel_cost: 0,
+        driver_bill: 0,
+        helper_bill: 0,
+        toll_fee: 0
+    });
+
     const [editTrip, setEditTrip] = useState(null);
-    const [editForm, setEditForm] = useState({ trip_income: 0, fuel_cost: 0, helper_cost: 0, driver_cost: 0, toll_fee: 0 });
+    const [editForm, setEditForm] = useState({ trip_income: 0, fuel_cost: 0, helper_bill: 0, driver_bill: 0, toll_fee: 0 });
     const [saving, setSaving] = useState(false);
+    const [creating, setCreating] = useState(false);
+
+    // ── Generate Month Options ────────────────────────────────────────────
+    const bnMonths = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
+    const monthOptions = [];
+    const now = new Date();
+    for (let i = 0; i < 18; i++) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const val = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        const label = `${bnMonths[d.getMonth()]} ${d.getFullYear()}`;
+        monthOptions.push({ val, label });
+    }
 
     // ── Load data ─────────────────────────────────────────────────────────
     useEffect(() => {
         loadData();
-    }, [filters.truck_id, filters.date_from, filters.date_to]);
+    }, [filters.truck_id, filters.date_from, filters.date_to, selectedMonth]);
 
     const loadData = async () => {
         setLoading(true);
@@ -24,11 +52,15 @@ export default function AyBey() {
             if (filters.truck_id) params.append('truck_id', filters.truck_id);
             if (filters.date_from) params.append('date_from', filters.date_from);
             if (filters.date_to) params.append('date_to', filters.date_to);
+            if (selectedMonth) params.append('month', selectedMonth);
+
+            const summaryParams = new URLSearchParams({ action: 'get_finance_summary' });
+            if (selectedMonth) summaryParams.append('month', selectedMonth);
 
             const [sumRes, tripRes, truckRes] = await Promise.all([
-                api.get('/journey_api.php?action=get_finance_summary'),
+                api.get(`/journey_api.php?${summaryParams}`),
                 api.get(`/journey_api.php?${params}`),
-                api.get('/truck_api.php?action=get_all'),
+                api.get('/truck_api.php'),
             ]);
 
             if (sumRes.data.success) setSummary(sumRes.data);
@@ -75,6 +107,53 @@ export default function AyBey() {
         setSaving(false);
     };
 
+    // ── Create standlone trip ─────────────────────────────────────────────
+    const handleCreateSubmit = async (e) => {
+        e.preventDefault();
+        setCreating(true);
+        try {
+            const res = await api.post('/journey_api.php', {
+                action: 'create_standalone_trip',
+                ...createForm
+            });
+            if (res.data.success) {
+                setIsCreateModalOpen(false);
+                setCreateForm({
+                    truck_id: '',
+                    trip_date: new Date().toISOString().split('T')[0],
+                    start_location: '',
+                    end_location: '',
+                    trip_income: 0,
+                    fuel_cost: 0,
+                    driver_bill: 0,
+                    helper_bill: 0,
+                    toll_fee: 0
+                });
+                loadData();
+            } else {
+                alert(res.data.message);
+            }
+        } catch (err) { console.error(err); }
+        setCreating(false);
+    };
+
+    const calcCreateRevenue = () => {
+        const income = parseFloat(createForm.trip_income) || 0;
+        const expenses = (parseFloat(createForm.fuel_cost) || 0) +
+            (parseFloat(createForm.driver_bill) || 0) +
+            (parseFloat(createForm.helper_bill) || 0) +
+            (parseFloat(createForm.toll_fee) || 0);
+        return income - expenses;
+    };
+
+    const deleteTrip = async (id) => {
+        if (!confirm('আপনি কি নিশ্চিত যে এই ট্রিপটি মুছে ফেলতে চান?')) return;
+        try {
+            const res = await api.post('/journey_api.php', { action: 'delete_trip', journey_id: id });
+            if (res.data.success) loadData();
+        } catch (err) { console.error(err); }
+    };
+
     // ── Format number in Bengali ──────────────────────────────────────────
     const fmt = (n) => {
         const num = parseFloat(n) || 0;
@@ -84,21 +163,30 @@ export default function AyBey() {
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
             {/* ── Header ───────────────────────────────────────────────── */}
-            <div className="flex items-center gap-3">
-                <div className="w-12 h-12 bg-blue-600 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-blue-600/30">
-                    <BarChart3 size={24} />
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                <div className="flex items-center gap-3">
+                    <div className="w-12 h-12 bg-blue-600 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-blue-600/30">
+                        <BarChart3 size={24} />
+                    </div>
+                    <div>
+                        <h2 className="text-2xl font-black text-slate-900">আয়-ব্যয়</h2>
+                        <p className="text-xs text-slate-500 font-bold uppercase tracking-widest">Ay-Bey — আর্থিক ড্যাশবোর্ড</p>
+                    </div>
                 </div>
-                <div>
-                    <h2 className="text-2xl font-black text-slate-900">আয়-ব্যয়</h2>
-                    <p className="text-xs text-slate-500 font-bold uppercase tracking-widest">Ay-Bey — আর্থিক ড্যাশবোর্ড</p>
-                </div>
+                <button
+                    onClick={() => setIsCreateModalOpen(true)}
+                    className="w-full sm:w-auto px-6 py-3 bg-rose-500 hover:bg-rose-600 text-white rounded-xl font-black shadow-lg shadow-rose-500/20 transition-all flex items-center justify-center gap-2"
+                >
+                    <Plus size={18} />
+                    নতুন ট্রিপ যোগ করুন
+                </button>
             </div>
 
-            {/* ── 30-Day Revenue Collector Cards ───────────────────────── */}
+            {/* ── Summary Stats ───────────────────────── */}
             {summary && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <SummaryCard icon={Receipt} label="মোট আয়" value={`৳${fmt(summary.total_income)}`} color="bg-blue-600" shadow="shadow-blue-600/20" sub="গত ৩০ দিন" />
-                    <SummaryCard icon={Calculator} label="মোট ব্যয়" value={`৳${fmt(summary.total_expense)}`} color="bg-amber-500" shadow="shadow-amber-500/20" sub="গত ৩০ দিন" />
+                    <SummaryCard icon={Receipt} label="মোট আয়" value={`৳${fmt(summary.total_income)}`} color="bg-blue-600" shadow="shadow-blue-600/20" sub={selectedMonth ? monthOptions.find(m => m.val === selectedMonth)?.label : "গত ৩০ দিন"} />
+                    <SummaryCard icon={Calculator} label="মোট ব্যয়" value={`৳${fmt(summary.total_expense)}`} color="bg-amber-500" shadow="shadow-amber-500/20" sub={selectedMonth ? monthOptions.find(m => m.val === selectedMonth)?.label : "গত ৩০ দিন"} />
                     <SummaryCard
                         icon={summary.profit_status === 'profit' ? TrendingUp : TrendingDown}
                         label="মুনাফা / ক্ষতি"
@@ -108,7 +196,7 @@ export default function AyBey() {
                         sub={summary.profit_status === 'profit' ? '✅ লাভ হয়েছে' : '❌ ক্ষতি হয়েছে'}
                         textColor={summary.profit_status === 'profit' ? 'text-emerald-600' : 'text-red-600'}
                     />
-                    <SummaryCard icon={Truck} label="মোট ট্রিপ" value={fmt(summary.total_trips)} color="bg-violet-600" shadow="shadow-violet-600/20" sub="গত ৩০ দিন" />
+                    <SummaryCard icon={Truck} label="মোট ট্রিপ" value={fmt(summary.total_trips)} color="bg-violet-600" shadow="shadow-violet-600/20" sub={selectedMonth ? monthOptions.find(m => m.val === selectedMonth)?.label : "গত ৩০ দিন"} />
                 </div>
             )}
 
@@ -131,8 +219,18 @@ export default function AyBey() {
                         className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500"
                     >
                         <option value="">সব ট্রাক</option>
-                        {trucks.map(t => <option key={t.id} value={t.id}>{t.name || t.truck_name}</option>)}
+                        {trucks.map(t => <option key={t.id} value={t.id}>{t.truck_name || t.name}</option>)}
                     </select>
+
+                    <select
+                        value={selectedMonth}
+                        onChange={(e) => setSelectedMonth(e.target.value)}
+                        className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                        <option value="">সর্বশেষ ৩০ দিন</option>
+                        {monthOptions.map(m => <option key={m.val} value={m.val}>{m.label}</option>)}
+                    </select>
+
                     <div className="flex items-center gap-2">
                         <Calendar size={14} className="text-slate-400" />
                         <input type="date" value={filters.date_from} onChange={(e) => setFilters(f => ({ ...f, date_from: e.target.value }))}
@@ -188,13 +286,17 @@ export default function AyBey() {
                                         <td className={`px-5 py-4 text-right font-black ${rev >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
                                             {rev >= 0 ? '+' : ''}৳{fmt(rev)}
                                         </td>
-                                        <td className="px-5 py-4 text-center">
+                                        <td className="px-5 py-4 text-center whitespace-nowrap space-x-2">
                                             {trip.status === 'completed' && (
                                                 <button onClick={() => openEdit(trip)}
                                                     className="text-xs font-bold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg transition-colors">
                                                     সম্পাদনা
                                                 </button>
                                             )}
+                                            <button onClick={() => deleteTrip(trip.id)}
+                                                className="text-xs font-bold text-red-600 hover:text-red-800 bg-red-50 hover:bg-red-100 px-3 py-1.5 rounded-lg transition-colors">
+                                                মুছুন
+                                            </button>
                                         </td>
                                     </tr>
                                 );
@@ -204,52 +306,145 @@ export default function AyBey() {
                 </div>
             </div>
 
+            {/* ── Create Trip Modal ───────────────────────────────────── */}
+            {isCreateModalOpen && (
+                <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto" onClick={() => setIsCreateModalOpen(false)}>
+                    <div className="bg-white rounded-3xl shadow-2xl w-full max-w-xl p-8 my-8 space-y-6" onClick={e => e.stopPropagation()}>
+                        <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 bg-emerald-500 rounded-xl flex items-center justify-center text-white">
+                                    <Plus size={20} />
+                                </div>
+                                <h3 className="font-black text-slate-900 text-lg">নতুন ট্রিপ যোগ করুন</h3>
+                            </div>
+                            <button onClick={() => setIsCreateModalOpen(false)} className="text-slate-400 hover:text-slate-600 font-bold">✕</button>
+                        </div>
+
+                        <form onSubmit={handleCreateSubmit} className="space-y-6">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-black text-slate-500 uppercase tracking-wider">গাড়ি</label>
+                                    <select
+                                        required
+                                        value={createForm.truck_id}
+                                        onChange={e => setCreateForm(f => ({ ...f, truck_id: e.target.value }))}
+                                        className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:ring-2 focus:ring-emerald-500 outline-none"
+                                    >
+                                        <option value="">গাড়ি নির্বাচন করুন</option>
+                                        {trucks.map(t => <option key={t.id} value={t.id}>{t.truck_name || t.name} ({t.plate_number})</option>)}
+                                    </select>
+                                </div>
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-black text-slate-500 uppercase tracking-wider">তারিখ</label>
+                                    <input
+                                        type="date" required
+                                        value={createForm.trip_date}
+                                        onChange={e => setCreateForm(f => ({ ...f, trip_date: e.target.value }))}
+                                        className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:ring-2 focus:ring-emerald-500 outline-none"
+                                    />
+                                </div>
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-black text-slate-500 uppercase tracking-wider">কোথা থেকে</label>
+                                    <input
+                                        type="text" required placeholder="যাত্রা স্থান"
+                                        value={createForm.start_location}
+                                        onChange={e => setCreateForm(f => ({ ...f, start_location: e.target.value }))}
+                                        className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:ring-2 focus:ring-emerald-500 outline-none"
+                                    />
+                                </div>
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-black text-slate-500 uppercase tracking-wider">কোথায়</label>
+                                    <input
+                                        type="text" required placeholder="গন্তব্য"
+                                        value={createForm.end_location}
+                                        onChange={e => setCreateForm(f => ({ ...f, end_location: e.target.value }))}
+                                        className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:ring-2 focus:ring-emerald-500 outline-none"
+                                    />
+                                </div>
+                            </div>
+
+                            <hr className="border-slate-100" />
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4">
+                                <CostInput icon={Receipt} label="ভাড়া / আয়" value={createForm.trip_income} onChange={v => setCreateForm(f => ({ ...f, trip_income: v }))} color="text-blue-500" />
+                                <CostInput icon={Fuel} label="জ্বালানি খরচ" value={createForm.fuel_cost} onChange={v => setCreateForm(f => ({ ...f, fuel_cost: v }))} color="text-amber-500" />
+                                <CostInput icon={Users} label="হেল্পার ফি" value={createForm.helper_bill} onChange={v => setCreateForm(f => ({ ...f, helper_bill: v }))} color="text-violet-500" />
+                                <CostInput icon={DollarSign} label="ড্রাইভার ফি" value={createForm.driver_bill} onChange={v => setCreateForm(f => ({ ...f, driver_bill: v }))} color="text-emerald-500" />
+                                <CostInput icon={Milestone} label="টোল ফি" value={createForm.toll_fee} onChange={v => setCreateForm(f => ({ ...f, toll_fee: v }))} color="text-rose-500" />
+                            </div>
+
+                            <div className={`p-5 rounded-2xl border ${calcCreateRevenue() >= 0 ? 'bg-emerald-50 border-emerald-100' : 'bg-red-50 border-red-100'} transition-colors`}>
+                                <div className="flex justify-between items-center">
+                                    <div>
+                                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">নিট লাভ</p>
+                                        <h4 className={`text-2xl font-black ${calcCreateRevenue() >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>৳{fmt(calcCreateRevenue())}</h4>
+                                    </div>
+                                    <div className="text-right">
+                                        <p className="text-[10px] font-bold text-slate-400">মোট খরচ: ৳{fmt((parseFloat(createForm.fuel_cost) || 0) + (parseFloat(createForm.driver_bill) || 0) + (parseFloat(createForm.helper_bill) || 0) + (parseFloat(createForm.toll_fee) || 0))}</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <button type="submit" disabled={creating} className="w-full py-4 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl font-black shadow-lg shadow-emerald-500/20 transition-all disabled:opacity-50 flex items-center justify-center gap-2">
+                                {creating ? 'সেভ হচ্ছে...' : 'ট্রিপ সংরক্ষণ করুন'}
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            )}
+
             {/* ── Edit Finance Modal ───────────────────────────────────── */}
             {editTrip && (
                 <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setEditTrip(null)}>
                     <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg p-8 space-y-6" onClick={e => e.stopPropagation()}>
-                        <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center text-white">
-                                <Calculator size={20} />
+                        <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center text-white">
+                                    <Calculator size={20} />
+                                </div>
+                                <div>
+                                    <h3 className="font-black text-slate-900 text-lg">আয়-ব্যয় সম্পাদন</h3>
+                                    <p className="text-xs text-slate-500 font-bold uppercase">{editTrip.truck_name} — {editTrip.plate_number}</p>
+                                </div>
                             </div>
-                            <div>
-                                <h3 className="font-black text-slate-900 text-lg">আয়-ব্যয় হিসাব</h3>
-                                <p className="text-xs text-slate-500">{editTrip.truck_name} — {editTrip.plate_number}</p>
-                            </div>
+                            <button onClick={() => setEditTrip(null)} className="text-slate-400 hover:text-slate-600 font-bold">✕</button>
                         </div>
 
                         <div className="space-y-4">
                             <CostInput icon={Receipt} label="ট্রিপ আয়" name="trip_income" value={editForm.trip_income} onChange={v => setEditForm(f => ({ ...f, trip_income: v }))} color="text-blue-500" />
                             <CostInput icon={Fuel} label="জ্বালানি খরচ" name="fuel_cost" value={editForm.fuel_cost} onChange={v => setEditForm(f => ({ ...f, fuel_cost: v }))} color="text-amber-500" />
-                            <CostInput icon={Users} label="হেল্পার খরচ" name="helper_cost" value={editForm.helper_cost} onChange={v => setEditForm(f => ({ ...f, helper_cost: v }))} color="text-violet-500" />
-                            <CostInput icon={DollarSign} label="ড্রাইভার খরচ" name="driver_cost" value={editForm.driver_cost} onChange={v => setEditForm(f => ({ ...f, driver_cost: v }))} color="text-emerald-500" />
+                            <CostInput icon={Users} label="হেল্পার খরচ" name="helper_bill" value={editForm.helper_bill} onChange={v => setEditForm(f => ({ ...f, helper_bill: v }))} color="text-violet-500" />
+                            <CostInput icon={DollarSign} label="ড্রাইভার খরচ" name="driver_bill" value={editForm.driver_bill} onChange={v => setEditForm(f => ({ ...f, driver_bill: v }))} color="text-emerald-500" />
                             <CostInput icon={Milestone} label="টোল ফি" name="toll_fee" value={editForm.toll_fee} onChange={v => setEditForm(f => ({ ...f, toll_fee: v }))} color="text-rose-500" />
                         </div>
 
-                        {/* ── Breakdown Card ──────────────────────────── */}
-                        <div className="bg-slate-50 rounded-2xl p-5 space-y-3 border border-slate-200">
-                            <div className="flex justify-between text-sm"><span className="text-slate-500">ট্রিপ আয়</span><span className="font-bold text-blue-600">৳{fmt(editForm.trip_income)}</span></div>
-                            <div className="flex justify-between text-sm"><span className="text-slate-500">জ্বালানি</span><span className="font-medium text-slate-700">৳{fmt(editForm.fuel_cost)}</span></div>
-                            <div className="flex justify-between text-sm"><span className="text-slate-500">হেল্পার</span><span className="font-medium text-slate-700">৳{fmt(editForm.helper_cost)}</span></div>
-                            <div className="flex justify-between text-sm"><span className="text-slate-500">ড্রাইভার</span><span className="font-medium text-slate-700">৳{fmt(editForm.driver_cost)}</span></div>
-                            <div className="flex justify-between text-sm"><span className="text-slate-500">টোল ফি</span><span className="font-medium text-slate-700">৳{fmt(editForm.toll_fee)}</span></div>
-                            <hr className="border-slate-300" />
-                            <div className="flex justify-between text-sm font-bold"><span className="text-amber-600">মোট ব্যয়</span><span className="text-amber-600">৳{fmt(totalExpense)}</span></div>
+                        <div className={`p-5 rounded-2xl border ${revenue >= 0 ? 'bg-emerald-50 border-emerald-100' : 'bg-red-50 border-red-100'} space-y-3`}>
+                            <div className="flex justify-between text-sm"><span className="text-slate-500 font-bold">আয়</span><span className="font-bold text-blue-600">৳{fmt(editForm.trip_income)}</span></div>
+                            <div className="flex justify-between text-sm"><span className="text-slate-500 font-bold">মোট ব্যয়</span><span className="font-bold text-amber-600">৳{fmt(totalExpense)}</span></div>
+                            <hr className="border-slate-200" />
                             <div className={`flex justify-between text-lg font-black ${revenue >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
-                                <span>মুনাফা</span><span>{revenue >= 0 ? '+' : ''}৳{fmt(revenue)}</span>
+                                <span>নিট লাভ</span><span>{revenue >= 0 ? '+' : ''}৳{fmt(revenue)}</span>
                             </div>
                         </div>
 
-                        <div className="flex gap-3">
-                            <button onClick={() => setEditTrip(null)} className="flex-1 py-3 border border-slate-200 rounded-xl font-bold text-slate-600 hover:bg-slate-50 transition-colors">বাতিল</button>
+                        <div className="flex gap-3 pt-2">
+                            <button onClick={() => setEditTrip(null)} className="flex-1 py-3.5 border-2 border-slate-100 rounded-xl font-black text-slate-500 hover:bg-slate-50 transition-colors">বাতিল</button>
                             <button onClick={saveFinance} disabled={saving}
-                                className="flex-1 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-black shadow-lg shadow-blue-600/30 transition-all disabled:opacity-50">
-                                {saving ? 'সেভ হচ্ছে...' : 'সেভ করুন'}
+                                className="flex-1 py-3.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-black shadow-lg shadow-blue-600/30 transition-all disabled:opacity-50">
+                                {saving ? 'সেভ হচ্ছে...' : 'আপডেট করুন'}
                             </button>
                         </div>
                     </div>
                 </div>
             )}
+            {/* ── Floating Action Button (FAB) ── */}
+            <button
+                onClick={() => setIsCreateModalOpen(true)}
+                className="fixed bottom-8 right-8 w-16 h-16 bg-rose-600 text-white rounded-full shadow-2xl flex items-center justify-center hover:scale-110 active:scale-95 transition-all z-40 group shadow-rose-500/30 sm:flex"
+                title="নতুন ট্রিপ যোগ করুন"
+            >
+                <Plus size={32} className="group-hover:rotate-90 transition-transform duration-300" />
+            </button>
         </div>
     );
 }

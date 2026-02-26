@@ -220,6 +220,99 @@ elseif ($action === 'logout') {
     echo json_encode(['success' => true, 'message' => 'লগআউট সফল হয়েছে']);
 }
 
+// ─── UPDATE PROFILE ────────────────────────────────────────────────────────────
+elseif ($action === 'update_profile') {
+    $authUser = getAuthUser();
+    if (!$authUser) {
+        echo json_encode(['success' => false, 'message' => 'অননুমোদিত অ্যাক্সেস']); exit;
+    }
+
+    $name  = trim($input['name']  ?? '');
+    $email = trim($input['email'] ?? '');
+    $phone = trim($input['phone'] ?? '');
+    $uid   = (int)$authUser['id'];
+
+    if (empty($name)) {
+        echo json_encode(['success' => false, 'message' => 'নাম দিন']); exit;
+    }
+    if (strlen($name) < 3) {
+        echo json_encode(['success' => false, 'message' => 'নাম কমপক্ষে ৩ অক্ষর হতে হবে']); exit;
+    }
+
+    $esc_name  = $conn->real_escape_string($name);
+    $esc_email = $conn->real_escape_string($email);
+    $esc_phone = $conn->real_escape_string($phone);
+
+    // Check for duplicate email
+    if (!empty($email)) {
+        $check = $conn->query("SELECT id FROM users WHERE email = '$esc_email' AND id != $uid LIMIT 1");
+        if ($check && $check->num_rows > 0) {
+            echo json_encode(['success' => false, 'message' => 'এই ইমেইলটি অন্য একজন ব্যবহার করছেন']); exit;
+        }
+    }
+
+    // Check for duplicate phone
+    if (!empty($phone)) {
+        $check = $conn->query("SELECT id FROM users WHERE phone = '$esc_phone' AND id != $uid LIMIT 1");
+        if ($check && $check->num_rows > 0) {
+            echo json_encode(['success' => false, 'message' => 'এই ফোন নম্বরটি অন্য একজন ব্যবহার করছেন']); exit;
+        }
+    }
+
+    $update_sql = "UPDATE users SET name = '$esc_name', email = '$esc_email', phone = '$esc_phone' WHERE id = $uid";
+
+    if ($conn->query($update_sql)) {
+        echo json_encode([
+            'success' => true,
+            'message' => 'প্রোফাইল আপডেট সফল হয়েছে',
+            'user'    => [
+                'id'    => $uid,
+                'name'  => $name,
+                'email' => $email,
+                'phone' => $phone,
+                'role'  => $authUser['role'],
+                'profileImage' => $authUser['profile_image'] ?? null,
+            ]
+        ]);
+    } else {
+        echo json_encode(['success' => false, 'message' => 'আপডেট ব্যর্থ হয়েছে: ' . $conn->error]);
+    }
+}
+
+// ─── UPDATE PASSWORD ───────────────────────────────────────────────────────────
+elseif ($action === 'update_password') {
+    $authUser = getAuthUser();
+    if (!$authUser) {
+        echo json_encode(['success' => false, 'message' => 'অননুমোদিত অ্যাক্সেস']); exit;
+    }
+
+    $current_password = $input['current_password'] ?? '';
+    $new_password     = $input['new_password']     ?? '';
+
+    if (empty($current_password) || empty($new_password)) {
+        echo json_encode(['success' => false, 'message' => 'সবগুলো ফিল্ড পূরণ করুন']); exit;
+    }
+    if (strlen($new_password) < 6) {
+        echo json_encode(['success' => false, 'message' => 'নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষর হতে হবে']); exit;
+    }
+
+    $uid  = (int)$authUser['id'];
+    $sql  = "SELECT password FROM users WHERE id = $uid";
+    $res  = $conn->query($sql);
+    $user = $res->fetch_assoc();
+
+    if (!password_verify($current_password, $user['password'])) {
+        echo json_encode(['success' => false, 'message' => 'বর্তমান পাসওয়ার্ডটি ভুল']); exit;
+    }
+
+    $hashed = password_hash($new_password, PASSWORD_DEFAULT, ['cost' => 10]);
+    if ($conn->query("UPDATE users SET password = '$hashed' WHERE id = $uid")) {
+        echo json_encode(['success' => true, 'message' => 'পাসওয়ার্ড সফলভাবে পরিবর্তন করা হয়েছে']);
+    } else {
+        echo json_encode(['success' => false, 'message' => 'পাসওয়ার্ড পরিবর্তন ব্যর্থ হয়েছে']);
+    }
+}
+
 // ─── UNKNOWN ACTION ───────────────────────────────────────────────────────────
 else {
     echo json_encode(['success' => false, 'message' => 'Invalid action: ' . htmlspecialchars($action)]);

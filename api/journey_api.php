@@ -52,7 +52,7 @@ if ($method === 'GET') {
         echo json_encode(['success' => true, 'data' => $data]);
     }
 
-    // ── 30-Day Finance Summary (Owner only) ───────────────────────────────
+    // ── Finance Summary (Owner only) — supports ?month=YYYY-MM or last 30 days ─
     elseif ($action === 'get_finance_summary') {
         if ($user_role === 'driver') {
             http_response_code(403);
@@ -60,24 +60,34 @@ if ($method === 'GET') {
             exit();
         }
 
-        $sql_30 = "SELECT 
+        // Build date condition
+        $month_param = $_GET['month'] ?? '';
+        if (!empty($month_param) && preg_match('/^\d{4}-\d{2}$/', $month_param)) {
+            $month_safe = $conn->real_escape_string($month_param);
+            $date_cond = "DATE_FORMAT(COALESCE(j.completed_at, j.start_time), '%Y-%m') = '$month_safe'";
+        } else {
+            // Default: last 30 days
+            $date_cond = "COALESCE(j.completed_at, j.start_time) >= DATE_SUB(NOW(), INTERVAL 30 DAY)";
+        }
+
+        $sql_period = "SELECT 
                 COUNT(*) as total_trips,
-                SUM(COALESCE(trip_income, rent_amount, 0)) as total_income,
-                SUM(COALESCE(total_expense, 0)) as total_expense,
-                SUM(COALESCE(revenue, net_revenue, 0)) as total_revenue
-            FROM journeys 
-            WHERE user_id = $user_id 
-              AND status = 'completed' 
-              AND COALESCE(completed_at, end_time) >= DATE_SUB(NOW(), INTERVAL 30 DAY)";
+                SUM(COALESCE(j.trip_income, j.rent_amount, 0)) as total_income,
+                SUM(COALESCE(j.total_expense, 0)) as total_expense,
+                SUM(COALESCE(j.revenue, j.net_revenue, 0)) as total_revenue
+            FROM journeys j
+            WHERE j.user_id = $user_id 
+              AND j.status = 'completed' 
+              AND $date_cond";
 
         $sql_today = "SELECT 
                 SUM(COALESCE(revenue, net_revenue, 0)) as today_profit
             FROM journeys 
             WHERE user_id = $user_id 
               AND status = 'completed' 
-              AND DATE(COALESCE(completed_at, end_time)) = CURDATE()";
+              AND DATE(COALESCE(completed_at, start_time)) = CURDATE()";
 
-        $m = $conn->query($sql_30)->fetch_assoc();
+        $m = $conn->query($sql_period)->fetch_assoc();
         $t = $conn->query($sql_today)->fetch_assoc();
 
         $total_income = (float)($m['total_income'] ?? 0);
@@ -92,6 +102,8 @@ if ($method === 'GET') {
             'total_revenue' => $total_revenue,
             'profit_status' => $total_revenue >= 0 ? 'profit' : 'loss',
             'today_profit' => (float)($t['today_profit'] ?? 0),
+            'month_profit' => $total_revenue,
+            'month_expense' => $total_expense,
         ]);
     }
 
@@ -110,14 +122,20 @@ if ($method === 'GET') {
             $tid = (int)$_GET['truck_id'];
             $where .= " AND j.truck_id = $tid";
         }
-        // Optional date range
-        if (!empty($_GET['date_from'])) {
-            $df = $conn->real_escape_string($_GET['date_from']);
-            $where .= " AND DATE(COALESCE(j.completed_at, j.start_time)) >= '$df'";
-        }
-        if (!empty($_GET['date_to'])) {
-            $dt = $conn->real_escape_string($_GET['date_to']);
-            $where .= " AND DATE(COALESCE(j.completed_at, j.start_time)) <= '$dt'";
+        // Optional month filter (YYYY-MM)
+        if (!empty($_GET['month']) && preg_match('/^\d{4}-\d{2}$/', $_GET['month'])) {
+            $m_safe = $conn->real_escape_string($_GET['month']);
+            $where .= " AND DATE_FORMAT(COALESCE(j.completed_at, j.start_time), '%Y-%m') = '$m_safe'";
+        } else {
+            // Optional date range
+            if (!empty($_GET['date_from'])) {
+                $df = $conn->real_escape_string($_GET['date_from']);
+                $where .= " AND DATE(COALESCE(j.completed_at, j.start_time)) >= '$df'";
+            }
+            if (!empty($_GET['date_to'])) {
+                $dt = $conn->real_escape_string($_GET['date_to']);
+                $where .= " AND DATE(COALESCE(j.completed_at, j.start_time)) <= '$dt'";
+            }
         }
         // Optional status filter
         if (!empty($_GET['status'])) {
@@ -340,6 +358,70 @@ if ($method === 'POST') {
             echo json_encode(['success' => true]);
         } else {
             echo json_encode(['success' => false, 'message' => $conn->error]);
+        }
+    }
+
+    // ── Create Standalone Trip (manual entry, immediately 'completed') ──────
+    elseif ($action === 'create_standalone_trip') {
+        if ($user_role === 'driver') {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'শুধুমাত্র মালিক']);
+            exit();
+        }
+
+        $truck_id    = (int)($input['truck_id'] ?? 0);
+        $start_loc   = $conn->real_escape_string($input['start_location'] ?? '');
+        $end_loc     = $conn->real_escape_string($input['end_location'] ?? '');
+        $trip_date   = $conn->real_escape_string($input['trip_date'] ?? date('Y-m-d'));
+        $trip_income = (float)($input['trip_income'] ?? 0);
+        $fuel_cost   = (float)($input['fuel_cost'] ?? 0);
+        $driver_bill = (float)($input['driver_bill'] ?? 0);
+        $helper_bill = (float)($input['helper_bill'] ?? 0);
+        $toll_fee    = (float)($input['toll_fee'] ?? 0);
+        $notes       = $conn->real_escape_string($input['notes'] ?? '');
+
+        if (!$truck_id) {
+            echo json_encode(['success' => false, 'message' => 'গাড়ি নির্বাচন করুন']);
+            exit();
+        }
+        if (empty($start_loc) || empty($end_loc)) {
+            echo json_encode(['success' => false, 'message' => 'যাত্রা স্থান ও গন্তব্য প্রয়োজন']);
+            exit();
+        }
+
+        $total_expense = $fuel_cost + $driver_bill + $helper_bill + $toll_fee;
+        $revenue       = $trip_income - $total_expense;
+        $trip_datetime = $trip_date . ' 08:00:00';
+
+        // Verify truck belongs to this user
+        $truck_check = $conn->query("SELECT id FROM trucks WHERE id = $truck_id AND user_id = $user_id");
+        if (!$truck_check || $truck_check->num_rows === 0) {
+            echo json_encode(['success' => false, 'message' => 'গাড়িটি পাওয়া যায়নি']);
+            exit();
+        }
+
+        $sql = "INSERT INTO journeys 
+            (truck_id, user_id, status, start_location, end_location,
+             start_time, end_time, completed_at,
+             trip_income, rent_amount, fuel_cost, driver_bill, helper_bill,
+             toll_fee, total_expense, revenue, net_revenue)
+            VALUES 
+            ($truck_id, $user_id, 'completed', '$start_loc', '$end_loc',
+             '$trip_datetime', '$trip_datetime', '$trip_datetime',
+             $trip_income, $trip_income, $fuel_cost, $driver_bill, $helper_bill,
+             $toll_fee, $total_expense, $revenue, $revenue)";
+
+        if ($conn->query($sql)) {
+            $new_id = $conn->insert_id;
+            echo json_encode([
+                'success'   => true,
+                'message'   => 'ট্রিপ সফলভাবে যোগ হয়েছে',
+                'journey_id' => $new_id,
+                'revenue'   => $revenue,
+                'total_expense' => $total_expense,
+            ]);
+        } else {
+            echo json_encode(['success' => false, 'message' => 'ট্রিপ যোগ করতে সমস্যা: ' . $conn->error]);
         }
     }
 

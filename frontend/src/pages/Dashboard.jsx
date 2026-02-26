@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Truck, Users, MapPin, Activity, ArrowRight, Plus, Map as MapIcon } from 'lucide-react';
+import { Truck, Users, MapPin, Activity, ArrowRight, Plus, Map as MapIcon, BarChart3 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import api from '../api/client';
 import TruckMap from '../components/TruckMap';
@@ -83,11 +83,29 @@ export default function Dashboard() {
                     <h3 className="text-xl font-black text-slate-800 tracking-tight px-2">কুইক অ্যাকশন</h3>
                     <div className="grid grid-cols-1 gap-4">
                         <button
-                            onClick={() => navigate('/dashboard/trucks')}
-                            className="group p-6 bg-gradient-to-br from-white to-slate-50 border border-slate-100 rounded-[2rem] shadow-sm hover:shadow-xl hover:border-rose-100 transition-all duration-300 text-left relative overflow-hidden"
+                            onClick={() => navigate('/dashboard/ay-bey')}
+                            className="group p-6 bg-gradient-to-br from-rose-50 to-white border border-rose-100 rounded-[2rem] shadow-sm hover:shadow-xl hover:border-rose-200 transition-all duration-300 text-left relative overflow-hidden"
                         >
                             <div className="relative z-10 flex flex-col gap-3">
-                                <div className="w-12 h-12 bg-rose-500/10 rounded-2xl flex items-center justify-center text-rose-600 group-hover:bg-rose-500 group-hover:text-white transition-all duration-300">
+                                <div className="w-12 h-12 bg-rose-500 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-rose-500/20 group-hover:scale-110 transition-all duration-300">
+                                    <Plus size={24} />
+                                </div>
+                                <div>
+                                    <p className="font-black text-slate-900">নতুন ট্রিপ যোগ করুন</p>
+                                    <p className="text-xs text-slate-500 mt-1">সরাসরি আয়-ব্যয় ট্রিপ রেকর্ড করুন</p>
+                                </div>
+                            </div>
+                            <div className="absolute -bottom-2 -right-2 text-slate-100 group-hover:text-rose-500/5 transition-colors duration-300 pointer-events-none">
+                                <BarChart3 size={120} />
+                            </div>
+                        </button>
+
+                        <button
+                            onClick={() => navigate('/dashboard/trucks')}
+                            className="group p-6 bg-gradient-to-br from-white to-slate-50 border border-slate-100 rounded-[2rem] shadow-sm hover:shadow-xl hover:border-slate-200 transition-all duration-300 text-left relative overflow-hidden"
+                        >
+                            <div className="relative z-10 flex flex-col gap-3">
+                                <div className="w-12 h-12 bg-blue-500/10 rounded-2xl flex items-center justify-center text-blue-600 group-hover:bg-blue-500 group-hover:text-white transition-all duration-300">
                                     <Truck size={24} />
                                 </div>
                                 <div>
@@ -95,7 +113,7 @@ export default function Dashboard() {
                                     <p className="text-xs text-slate-500 mt-1">আপনার ফ্লিটে নতুন গাড়ি যুক্ত করুন</p>
                                 </div>
                             </div>
-                            <div className="absolute top-4 right-4 text-slate-200 group-hover:text-rose-500/20 transition-colors duration-300">
+                            <div className="absolute top-4 right-4 text-slate-200 group-hover:text-blue-500/20 transition-colors duration-300">
                                 <Plus size={48} />
                             </div>
                         </button>
@@ -114,6 +132,24 @@ export default function Dashboard() {
                                 </div>
                             </div>
                             <div className="absolute top-4 right-4 text-slate-200 group-hover:text-emerald-500/20 transition-colors duration-300">
+                                <Plus size={48} />
+                            </div>
+                        </button>
+
+                        <button
+                            onClick={() => navigate('/dashboard/ay-bey')}
+                            className="group p-6 bg-gradient-to-br from-white to-slate-50 border border-slate-100 rounded-[2rem] shadow-sm hover:shadow-xl hover:border-blue-100 transition-all duration-300 text-left relative overflow-hidden"
+                        >
+                            <div className="relative z-10 flex flex-col gap-3">
+                                <div className="w-12 h-12 bg-blue-500/10 rounded-2xl flex items-center justify-center text-blue-600 group-hover:bg-blue-500 group-hover:text-white transition-all duration-300">
+                                    <BarChart3 size={24} />
+                                </div>
+                                <div>
+                                    <p className="font-black text-slate-900">নতুন ট্রিপ যোগ করুন</p>
+                                    <p className="text-xs text-slate-500 mt-1">সরাসরি আয়-ব্যয় ট্রিপ রেকর্ড করুন</p>
+                                </div>
+                            </div>
+                            <div className="absolute top-4 right-4 text-slate-200 group-hover:text-blue-500/20 transition-colors duration-300">
                                 <Plus size={48} />
                             </div>
                         </button>

@@ -3,6 +3,8 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import api from '../api/client';
 import { clearAuth } from '../App';
 
+const WAMP_BASE = 'http://localhost';
+
 export default function Sidebar({ user, onLogout }) {
     const navigate = useNavigate();
     const isDriver = user?.role === 'driver';
@@ -27,7 +29,7 @@ export default function Sidebar({ user, onLogout }) {
             { icon: Users, label: 'ড্রাইভার', path: '/dashboard/drivers' },
             { icon: BarChart3, label: 'আয়-ব্যয়', path: '/dashboard/ay-bey' },
             { icon: CreditCard, label: 'সাবস্ক্রিপশন', path: '/dashboard/subscriptions' },
-            { icon: History, label: 'ইতিহাস', path: '/dashboard/history' },
+            { icon: History, label: 'রুট ইতিহাস', path: '/dashboard/history' },
             { icon: Settings, label: 'সেটিংস', path: '/dashboard/settings' },
         );
 
@@ -92,7 +94,12 @@ export default function Sidebar({ user, onLogout }) {
                 <div className="flex items-center space-x-3 p-3 mb-2 bg-slate-800/50 rounded-xl border border-slate-700/50">
                     <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-500 to-rose-600 flex items-center justify-center text-white font-bold shadow-lg border border-rose-400/20 overflow-hidden">
                         {user?.profileImage ? (
-                            <img src={user.profileImage} alt={user.name} className="w-full h-full object-cover" />
+                            <img
+                                src={user.profileImage.startsWith('http') ? user.profileImage : WAMP_BASE + user.profileImage}
+                                alt={user?.name}
+                                className="w-full h-full object-cover"
+                                onError={(e) => { e.target.style.display = 'none'; }}
+                            />
                         ) : (
                             user?.name?.charAt(0).toUpperCase() || 'U'
                         )}
